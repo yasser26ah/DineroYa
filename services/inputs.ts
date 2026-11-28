@@ -157,6 +157,11 @@ export interface DataAdapter {
     approvedAmount?: number | null,
   ): Promise<void>;
   linkClientToProfile(userId: string, clientId: string | null): Promise<void>;
+  /**
+   * El propio cliente guarda su ficha del onboarding. El servidor fija el
+   * perfil y la ficha vinculada; nunca se acepta un clientId ajeno.
+   */
+  saveOwnProfile(input: OwnProfileInput): Promise<Client>;
 
   /** Restaura un respaldo JSON (solo con la base vacía). */
   importBackup(data: Record<string, unknown>): Promise<void>;
@@ -170,6 +175,17 @@ export interface DataAdapter {
   listBackups(): Promise<BackupInfo[]>;
   /** Vuelve el estado a una copia concreta. */
   restoreBackup(id: number): Promise<void>;
+}
+
+export interface OwnProfileInput {
+  /** Lo completa el servidor con el usuario autenticado. */
+  profileId?: string;
+  /** Lo completa el servidor con la ficha ya vinculada (null si no tiene). */
+  clientId?: string | null;
+  name: string;
+  document: string;
+  phone: string;
+  email?: string;
 }
 
 export interface BackupInfo {

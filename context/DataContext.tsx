@@ -10,7 +10,7 @@ import {
 
 import {
   DataAdapter, getAdapter, CreateLoanInput, PayInput, ActivityInput, NewClientInput, NewCreditApplicationInput,
-  NewNotificationInput, PaymentChannelInput, BackupInfo, ServerError, StateHealth,
+  NewNotificationInput, OwnProfileInput, PaymentChannelInput, BackupInfo, ServerError, StateHealth,
 } from '../services/dataAdapter';
 import { buildDashboardStats, DashboardStatsLike } from '../lib/engine';
 
@@ -61,6 +61,7 @@ interface DataState {
     approvedAmount?: number | null,
   ) => Promise<void>;
   linkClientToProfile: (userId: string, clientId: string | null) => Promise<void>;
+  saveOwnProfile: (input: OwnProfileInput) => Promise<Client>;
   importBackup: (data: Record<string, unknown>) => Promise<void>;
   listBackups: () => Promise<BackupInfo[]>;
   restoreBackup: (id: number) => Promise<void>;
@@ -213,6 +214,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const linkClientToProfile = useCallback((userId: string, clientId: string | null) =>
     wrap(() => adapter.linkClientToProfile(userId, clientId)), [adapter, wrap]);
 
+  const saveOwnProfile = useCallback((input: OwnProfileInput) =>
+    wrap(() => adapter.saveOwnProfile(input)), [adapter, wrap]);
+
   const importBackup = useCallback((data: Record<string, unknown>) =>
     wrap(() => adapter.importBackup(data)), [adapter, wrap]);
 
@@ -241,7 +245,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       updateProfileRole, toggleProfileActive, createApplication, updateApplicationStatus,
       savePaymentMethod, saveNotificationTemplate, createNotification, setNotificationStatus,
       savePaymentChannel,
-      linkClientToProfile, importBackup, listBackups, restoreBackup, listServerErrors, getHealth,
+      linkClientToProfile, saveOwnProfile, importBackup, listBackups, restoreBackup, listServerErrors, getHealth,
       saveRole, deleteRole, refresh: load,
     }}>
       {children}

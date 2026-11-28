@@ -333,14 +333,15 @@ export const OPS: Record<string, (a: LocalDataAdapter, x: Args) => unknown> = {
   createApplication: (a, x) => a.createApplication(x),
   updateApplicationStatus: (a, x) => a.updateApplicationStatus(x.id, x.status, x.reviewNotes, x.approvedAmount),
   linkClientToProfile: (a, x) => a.linkClientToProfile(x.userId, x.clientId),
+  saveOwnProfile: (a, x) => a.saveOwnProfile(x),
   importBackup: (a, x) => a.importBackup(x),
 };
 
 export const ADMIN_ONLY = new Set([
   'updateProfileRole', 'toggleProfileActive', 'saveRole', 'deleteRole', 'importBackup', 'mergeClients',
 ]);
-/** El rol cliente solo puede registrar sus propias solicitudes de crédito. */
-export const CLIENT_ONLY = new Set(['createApplication']);
+/** El rol cliente solo registra sus propias solicitudes y completa su ficha. */
+export const CLIENT_ONLY = new Set(['createApplication', 'saveOwnProfile']);
 
 /** Ejecuta una operación autenticada aplicando las reglas de permisos. */
 export async function runOperation(env: Env, user: FreebuffUser, name: string, args: unknown) {
@@ -349,7 +350,13 @@ export async function runOperation(env: Env, user: FreebuffUser, name: string, a
   return withState(env, user, (adapter, profile) => {
     if (profile.role === 'cliente') {
       if (!CLIENT_ONLY.has(name)) throw new HttpError(403, 'Tu cuenta no tiene permiso para esta acción');
-      return run(adapter, { ...(args as object), clientId: profile.clientId ?? null });
+      // El perfil y la ficha salen del usuario autenticado: el formulario no
+      // puede apuntar a otra ficha ni a otro usuario.
+      return run(adapter, {
+        ...(args as object),
+        clientId: profile.clientId ?? null,
+        profileId: profile.id,
+      });
     }
     if (ADMIN_ONLY.has(name) && profile.role !== 'admin') {
       throw new HttpError(403, 'Solo un administrador puede hacer esto');

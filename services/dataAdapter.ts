@@ -14,7 +14,7 @@ import { paymentMethodSlug, todayISO } from '../lib/format';
 import { EMPTY_SETTINGS } from '../lib/engine';
 import {
   ActivityInput, AuthUser, CreateLoanInput, DataAdapter, NewClientInput, NewCreditApplicationInput,
-  NewNotificationInput, PaymentChannelInput, PayInput, SignUpOptions, BackupInfo, ServerError, StateHealth,
+  NewNotificationInput, OwnProfileInput, PaymentChannelInput, PayInput, SignUpOptions, BackupInfo, ServerError, StateHealth,
 } from './inputs';
 import { ApiDataAdapter } from './apiAdapter';
 import { LocalDataAdapter } from './localAdapter';
@@ -569,6 +569,33 @@ export class SupabaseAdapter implements DataAdapter {
   async linkClientToProfile(userId: string, clientId: string | null): Promise<void> {
     const { error } = await this.db.from('profiles').update({ client_id: clientId }).eq('id', userId);
     if (error) throw new Error(error.message);
+  }
+
+  /** Onboarding: el cliente guarda su propia ficha y queda vinculada a su perfil. */
+  async saveOwnProfile(input: OwnProfileInput): Promise<Client> {
+    const me = await this.myProfileRow();
+    if (!me) throw new Error('Perfil no encontrado');
+
+    const name = (input.name ?? '').trim();
+    const document = (input.document ?? '').trim();
+    const phone = (input.phone ?? '').trim();
+    const email = (input.email ?? '').trim() || null;
+    if (!name) throw new Error('Ingresa tu nombre completo.');
+    if (!document) throw new Error('Ingresa tu documento de identidad.');
+    if (!phone) throw new Error('Ingresa tu número de celular.');
+
+    const fields = { name, document, phone, email };
+    if (me.client_id) {
+      const { error } = await this.db.from('clients').update(fields).eq('id', me.client_id);
+      if (error) throw new Error(error.message);
+      const { data } = await this.db.from('clients').select('*').eq('id', me.client_id).single();
+      return mapClient(data);
+    }
+
+    const { data, error } = await this.db.from('clients').insert(fields).select().single();
+    if (error) throw new Error(error.message);
+    await this.db.from('profiles').update({ client_id: data.id }).eq('id', me.id);
+    return mapClient(data);
   }
 
   async importBackup(): Promise<void> {

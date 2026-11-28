@@ -9,10 +9,11 @@ import { UserCog, CheckCircle2, AlertTriangle, Mail } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import { Btn, Card, Field, inputCls } from '../components/ui';
+import type { Client } from '../types';
 
 export const CompleteProfilePage: React.FC = () => {
   const { user, signOut } = useAuth();
-  const { clients, createClient, updateClient, linkClientToProfile } = useData();
+  const { clients, saveOwnProfile, refresh } = useData();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -25,15 +26,6 @@ export const CompleteProfilePage: React.FC = () => {
     if (!user?.clientId) return undefined;
     return clients.find(c => c.id === user.clientId);
   }, [clients, user]);
-
-  // Completo = tiene cliente vinculado y ese cliente tiene nombre + documento + celular.
-  const complete = useMemo(() => {
-    const c = existingClient ?? clients.find(
-      c => c.email && c.email.toLowerCase() === (user?.email ?? '').toLowerCase(),
-    );
-    if (!c) return false;
-    return Boolean(c.name && c.document && c.phone);
-  }, [existingClient, clients, user]);
 
   // El formulario empieza con lo que ya existe del cliente (vinculado o por email).
   const initialName = useMemo(() => {
@@ -93,34 +85,16 @@ export const CompleteProfilePage: React.FC = () => {
     setBusy(true);
     setError(null);
     try {
-      let clientId: string;
-
-      if (existingClient) {
-        // Actualizar ficha existente.
-        await updateClient(existingClient.id, {
-          name: rawName,
-          document: rawDocument || undefined,
-          phone: rawPhone,
-          email: rawEmail || undefined,
-        });
-        clientId = existingClient.id;
-      } else {
-        // Nuevo cliente: crear + vincular al usuario.
-        const created = await createClient({
-          name: rawName,
-          document: rawDocument || undefined,
-          phone: rawPhone,
-          email: rawEmail || undefined,
-        });
-        clientId = created.id;
-      }
-
-      // Único vínculo usuario ↔ ficha, tanto si la ficha se actualizó como si se creó.
-      await linkClientToProfile(user.id, clientId);
-
-      // Volver a leer el cliente recién guardado para confirmación visual.
-      const finalClient = clients.find(c => c.id === clientId);
-      setSuccess(finalClient);
+      // Una sola operación de servidor: crea o actualiza SU ficha y la vincula.
+      // El servidor decide sobre qué ficha escribe a partir del usuario autenticado.
+      const saved = await saveOwnProfile({
+        profileId: user.id,
+        name: rawName,
+        document: rawDocument,
+        phone: rawPhone,
+        email: rawEmail || undefined,
+      });
+      setSuccess(saved);
     } catch (err: any) {
       setError(err?.message ?? 'No se pudo guardar tu perfil.');
     } finally {
@@ -128,12 +102,7 @@ export const CompleteProfilePage: React.FC = () => {
     }
   };
 
-  const [success, setSuccess] = useState<{
-    name: string;
-    document: string;
-    phone: string;
-    email?: string;
-  } | null>(null);
+  const [success, setSuccess] = useState<Client | null>(null);
 
   if (!user) {
     return (
@@ -146,7 +115,7 @@ export const CompleteProfilePage: React.FC = () => {
     );
   }
 
-  if (complete && success) {
+  if (success) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-6">
         <Card className="w-full max-w-md p-8 lg:p-10 text-center">
@@ -179,7 +148,13 @@ export const CompleteProfilePage: React.FC = () => {
               </div>
             )}
           </div>
-          <Btn onClick={() => window.location.hash = '/portal'} className="w-full">
+          <Btn
+            onClick={async () => {
+              // Refresca para que el portal ya tenga la ficha vinculada.
+              try { await refresh(); } finally { window.location.hash = '/portal'; }
+            }}
+            className="w-full"
+          >
             Entrar al portal
           </Btn>
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-4">
@@ -188,11 +163,6 @@ export const CompleteProfilePage: React.FC = () => {
         </Card>
       </div>
     );
-  }
-
-  if (complete) {
-    // Estado transitorio: se marcó completo pero aún no se resolvió la confirmación.
-    return null;
   }
 
   return (

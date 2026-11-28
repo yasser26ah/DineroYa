@@ -13,7 +13,7 @@ import {
 } from '../lib/engine';
 import {
   ActivityInput, AuthUser, BackupInfo, CreateLoanInput, DataAdapter, NewClientInput, NewCreditApplicationInput,
-  NewNotificationInput, PaymentChannelInput, PayInput, ServerError, SignUpOptions, StateHealth,
+  NewNotificationInput, OwnProfileInput, PaymentChannelInput, PayInput, ServerError, SignUpOptions, StateHealth,
 } from './inputs';
 
 export interface LocalAdapterOptions {
@@ -713,6 +713,72 @@ export class LocalDataAdapter implements DataAdapter {
     this.auditEvent('credit_applications', id, status.toUpperCase(), {
       reviewNotes, approvedAmount: app.approvedAmount,
     });
+  }
+
+  /**
+   * Onboarding: el cliente guarda su propia ficha. Crea la ficha si no tiene
+   * una vinculada, actualiza la que ya tiene y deja el vínculo hecho. El
+   * `clientId` siempre viene del perfil del servidor, no del formulario.
+   */
+  async saveOwnProfile(input: OwnProfileInput): Promise<Client> {
+    const profileId = input.profileId ?? this.actor.id;
+    const profile = this.profiles.find(p => p.id === profileId);
+    if (!profile) throw new Error('Perfil no encontrado');
+    if (!profile.active) throw new Error('Tu cuenta está desactivada. Pide al administrador que la reactive.');
+
+    const name = (input.name ?? '').trim();
+    const document = (input.document ?? '').trim();
+    const phone = (input.phone ?? '').trim();
+    const email = (input.email ?? '').trim();
+    if (!name) throw new Error('Ingresa tu nombre completo.');
+    if (!document) throw new Error('Ingresa tu documento de identidad.');
+    if (!phone) throw new Error('Ingresa tu número de celular.');
+
+    let client = profile.clientId ? this.clients.find(c => c.id === profile.clientId) : undefined;
+    // Sin vínculo previo: se adopta la ficha que ya tenga el email verificado
+    // de la cuenta, siempre que ningún otro perfil la esté usando.
+    if (!client) {
+      const mail = (profile.email ?? '').trim().toLowerCase();
+      const taken = new Set(this.profiles.map(p => p.clientId).filter(Boolean));
+      if (mail) {
+        client = this.clients.find(c => c.active && c.email && c.email.toLowerCase() === mail && !taken.has(c.id));
+      }
+    }
+
+    // Un documento ajeno no se puede reclamar desde el formulario: eso tomaría
+    // el historial de otro cliente. Lo resuelve el administrador vinculando.
+    const duplicate = findClientByDocument(this.clients, document, client?.id);
+    if (duplicate) {
+      throw new Error(`Ese documento ya está en la ficha de ${duplicate.name}. Pide al administrador que vincule tu cuenta con esa ficha.`);
+    }
+
+    if (client) {
+      client.name = name;
+      client.document = document;
+      client.phone = phone;
+      if (email) client.email = email;
+      this.auditEvent('clients', client.id, 'UPDATE', { selfService: true });
+    } else {
+      client = {
+        id: uid(),
+        name,
+        document,
+        phone,
+        email: email || profile.email,
+        registrationDate: todayISO(),
+        riskScore: 50,
+        active: true,
+        createdAt: new Date().toISOString(),
+      };
+      this.clients.push(client);
+      this.auditEvent('clients', client.id, 'INSERT', { selfService: true });
+    }
+
+    profile.clientId = client.id;
+    write(LS.profiles, this.profiles);
+    this.auditEvent('profiles', profileId, 'LINK_CLIENT', { clientId: client.id, selfService: true });
+    this.persistAll();
+    return client;
   }
 
   async linkClientToProfile(userId: string, clientId: string | null): Promise<void> {

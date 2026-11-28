@@ -12,7 +12,7 @@ import { clientMoraAmount } from '../lib/engine';
 import {
   ActivityInput, AuthUser, BackupInfo, CreateLoanInput, DataAdapter, NewClientInput, NewCreditApplicationInput,
   ServerError, StateHealth,
-  NewNotificationInput, PaymentChannelInput, PayInput, SignUpOptions,
+  NewNotificationInput, OwnProfileInput, PaymentChannelInput, PayInput, SignUpOptions,
 } from './inputs';
 
 interface Snapshot {
@@ -186,6 +186,9 @@ export class ApiDataAdapter implements DataAdapter {
   }
   linkClientToProfile(userId: string, clientId: string | null): Promise<void> {
     return this.op('linkClientToProfile', { userId, clientId });
+  }
+  saveOwnProfile(input: OwnProfileInput): Promise<Client> {
+    return this.op('saveOwnProfile', input);
   }
 
   importBackup(data: Record<string, unknown>): Promise<void> {
