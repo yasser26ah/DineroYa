@@ -7,9 +7,12 @@ import { useData } from '../context/DataContext';
 import { Btn, Card, Field, PageHeader, inputCls } from '../components/ui';
 import { daysBetween, fmtDate, fmtMoney, todayISO } from '../lib/format';
 import { loanOutstanding } from '../lib/engine';
-import { FREQUENCY_LABELS, INSTALLMENT_STATUS_LABELS, LOAN_STATUS_LABELS, paymentMethodLabel } from '../types';
+import {
+  CREDIT_APPLICATION_STATUS_LABELS, FREQUENCY_LABELS, INSTALLMENT_STATUS_LABELS, LOAN_STATUS_LABELS, paymentMethodLabel,
+} from '../types';
 
-type ReportId = 'resumen' | 'recaudos' | 'arqueo' | 'cartera' | 'mora' | 'desembolsos';
+type ReportId =
+  | 'resumen' | 'recaudos' | 'arqueo' | 'cartera' | 'mora' | 'desembolsos' | 'renovaciones' | 'solicitudes';
 
 const REPORTS: { id: ReportId; label: string; hint: string }[] = [
   { id: 'resumen', label: 'Resumen contable', hint: 'Capital colocado, recaudo y cartera del rango' },
@@ -18,6 +21,16 @@ const REPORTS: { id: ReportId; label: string; hint: string }[] = [
   { id: 'cartera', label: 'Cartera', hint: 'Saldo por préstamo y estado' },
   { id: 'mora', label: 'Mora', hint: 'Cuotas vencidas y días de atraso' },
   { id: 'desembolsos', label: 'Préstamos otorgados', hint: 'Desembolsos del rango' },
+  {
+    id: 'renovaciones',
+    label: 'Renovaciones y clientes recurrentes',
+    hint: 'Clientes con 1, 2 o 3+ préstamos: ticket promedio, cuántos repiten y si pagan mejor o peor que los nuevos',
+  },
+  {
+    id: 'solicitudes',
+    label: 'Solicitudes de crédito',
+    hint: 'Aprobadas vs rechazadas, monto solicitado vs aprobado y tiempo de respuesta',
+  },
 ];
 
 const monthStart = () => {
@@ -39,7 +52,7 @@ const downloadCsv = (filename: string, headers: string[], rows: (string | number
 };
 
 export const ReportsPage: React.FC = () => {
-  const { payments, loans, installments, clients, profiles, settings, paymentMethods } = useData();
+  const { payments, loans, installments, clients, profiles, applications, settings, paymentMethods } = useData();
   const cur = settings.currency;
 
   const [report, setReport] = useState<ReportId>('resumen');
@@ -51,8 +64,19 @@ export const ReportsPage: React.FC = () => {
   const inRange = (date: string) => (!from || date >= from) && (!to || date <= to);
   const money = (v: number) => fmtMoney(v, cur);
   const num = (v: number) => v.toLocaleString('es');
+  const pct = (v: number | null) => (v === null || !Number.isFinite(v) ? '—' : `${v.toFixed(0)}%`);
 
-  const { headers, rows, totals } = useMemo(() => {
+  // Una celda de dinero lleva símbolo y separador de miles; un número simple
+  // (cuotas, días de mora, cantidad de pagos) se muestra tal cual.
+  type MoneyCell = { money: number };
+  type Cell = string | number | MoneyCell;
+  const m = (v: number): MoneyCell => ({ money: v });
+
+  const { headers, rows, totals } = useMemo<{
+    headers: string[];
+    rows: Cell[][];
+    totals: (string | number)[][];
+  }>(() => {
     if (report === 'recaudos') {
       const list = payments
         .filter(p => inRange(p.paymentDate))
@@ -62,9 +86,9 @@ export const ReportsPage: React.FC = () => {
         headers: ['Fecha', 'Cliente', 'Método', 'Cobrador', 'Monto', 'Estado'],
         rows: list.map(p => [
           p.paymentDate, clientName(p.clientId), paymentMethodLabel(p.method, paymentMethods),
-          collectorName(p.receivedBy), p.amount, p.notes?.includes('ANULADO') ? 'Anulado' : 'Vigente',
+          collectorName(p.receivedBy), m(p.amount), p.notes?.includes('ANULADO') ? 'Anulado' : 'Vigente',
         ]),
-        totals: [['Total recaudado', money(total)] as (string | number)[]],
+        totals: [['Total recaudado', money(total)]],
       };
     }
 
@@ -98,13 +122,13 @@ export const ReportsPage: React.FC = () => {
         headers: ['Cobrador', 'Efectivo', 'Otros medios', 'Total', 'Pagos', 'Anulados'],
         rows: list.map(([key, v]) => [
           key === 'none' ? 'Sin cobrador' : collectorName(key),
-          v.cash, v.other, v.cash + v.other, num(v.count), num(v.voided),
+          m(v.cash), m(v.other), m(v.cash + v.other), v.count, v.voided,
         ]),
         totals: [
           ['Total en efectivo', money(totalCash)],
           ['Total otros medios', money(totalOther)],
           ['Total del rango', money(totalCash + totalOther)],
-        ] as (string | number)[][],
+        ],
       };
     }
 
@@ -118,11 +142,11 @@ export const ReportsPage: React.FC = () => {
             .filter(i => i.loanId === l.id && i.status !== 'paid' && i.status !== 'waived')
             .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
           return [
-            clientName(l.clientId), LOAN_STATUS_LABELS[l.status], l.principal,
-            loanOutstanding(l.id, installments), pending.length, pending[0]?.dueDate ?? '—',
+            clientName(l.clientId), LOAN_STATUS_LABELS[l.status], m(l.principal),
+            m(loanOutstanding(l.id, installments)), pending.length, pending[0]?.dueDate ?? '—',
           ];
         }),
-        totals: [['Total en calle', money(total)] as (string | number)[]],
+        totals: [['Total en calle', money(total)]],
       };
     }
 
@@ -138,10 +162,10 @@ export const ReportsPage: React.FC = () => {
           const loan = loans.find(l => l.id === i.loanId);
           return [
             loan ? clientName(loan.clientId) : '—', `#${i.installmentNumber}`, i.dueDate,
-            daysBetween(i.dueDate, today), INSTALLMENT_STATUS_LABELS[i.status], i.amountDue - i.amountPaid,
+            daysBetween(i.dueDate, today), INSTALLMENT_STATUS_LABELS[i.status], m(i.amountDue - i.amountPaid),
           ];
         }),
-        totals: [['Total vencido', money(total)] as (string | number)[]],
+        totals: [['Total vencido', money(total)]],
       };
     }
 
@@ -152,10 +176,128 @@ export const ReportsPage: React.FC = () => {
       return {
         headers: ['Fecha', 'Cliente', 'Monto', 'Interés', 'Total a pagar', 'Cuotas', 'Frecuencia'],
         rows: list.map(l => [
-          l.createdAt.slice(0, 10), clientName(l.clientId), l.principal, l.totalInterest,
-          l.totalDue, l.installmentsCount, FREQUENCY_LABELS[l.frequency],
+          l.createdAt.slice(0, 10), clientName(l.clientId), m(l.principal), m(l.totalInterest),
+          m(l.totalDue), l.installmentsCount, FREQUENCY_LABELS[l.frequency],
         ]),
-        totals: [['Total colocado', money(principal)], ['Interés proyectado', money(interest)]] as (string | number)[][],
+        totals: [['Total colocado', money(principal)], ['Interés proyectado', money(interest)]],
+      };
+    }
+
+    if (report === 'renovaciones') {
+      const today = todayISO();
+      const liveLoans = loans.filter(l => l.status !== 'cancelled');
+
+      // Un registro por cliente con su historial completo de préstamos.
+      const byClient = new Map<string, typeof liveLoans>();
+      liveLoans.forEach(l => {
+        const list = byClient.get(l.clientId) ?? [];
+        list.push(l);
+        byClient.set(l.clientId, list);
+      });
+
+      type Segment = { clients: number; loans: number; principal: number; onTime: number; late: number };
+      const emptySegment = (): Segment => ({ clients: 0, loans: 0, principal: 0, onTime: 0, late: 0 });
+      const segments = new Map<string, Segment>();
+      const bucketOf = (count: number) => (count >= 3 ? '3+' : String(count));
+
+      for (const list of byClient.values()) {
+        const bucket = bucketOf(list.length);
+        const acc = segments.get(bucket) ?? emptySegment();
+        acc.clients += 1;
+        acc.loans += list.length;
+        acc.principal += list.reduce((a, l) => a + l.principal, 0);
+        list.forEach(l => {
+          installments
+            .filter(i => i.loanId === l.id && i.status !== 'waived')
+            .forEach(i => {
+              if (i.status === 'paid') {
+                if (i.paidAt && i.paidAt.slice(0, 10) > i.dueDate) acc.late += 1;
+                else acc.onTime += 1;
+              } else if (i.dueDate < today) acc.late += 1;
+            });
+        });
+        segments.set(bucket, acc);
+      }
+
+      // Pago "al día": cuotas pagadas en fecha sobre las ya vencidas o pagadas.
+      const rateOf = (s: Segment) => {
+        const total = s.onTime + s.late;
+        return total ? (s.onTime / total) * 100 : null;
+      };
+      const baseRate = rateOf(segments.get('1') ?? emptySegment());
+
+      const rowsOut: Cell[][] = ['1', '2', '3+']
+        .filter(bucket => segments.has(bucket))
+        .map(bucket => {
+          const s = segments.get(bucket)!;
+          const rate = rateOf(s);
+          const label = bucket === '1' ? '1 préstamo (nuevos)' : bucket === '2' ? '2 préstamos' : '3 o más préstamos';
+          let vs = 'Base';
+          if (bucket !== '1') {
+            if (rate === null || baseRate === null) vs = '—';
+            else {
+              const diff = Math.round(rate - baseRate);
+              vs = diff === 0 ? 'Igual' : diff > 0 ? `Mejor (+${diff} pts)` : `Peor (${diff} pts)`;
+            }
+          }
+          return [label, s.clients, s.loans, m(s.principal / s.loans), m(s.principal), pct(rate), vs];
+        });
+
+      const totalClients = byClient.size;
+      const repeat = [...byClient.values()].filter(list => list.length >= 2).length;
+      const totalPrincipal = liveLoans.reduce((a, l) => a + l.principal, 0);
+
+      return {
+        headers: ['Segmento', 'Clientes', 'Préstamos', 'Ticket promedio', 'Monto colocado', 'Cuotas al día', 'Pago vs. nuevos'],
+        rows: rowsOut,
+        totals: [
+          ['Clientes con préstamos', num(totalClients)],
+          ['Clientes que repiten (2+)', `${num(repeat)} · ${pct(totalClients ? (repeat / totalClients) * 100 : null)}`],
+          ['Ticket promedio general', money(liveLoans.length ? totalPrincipal / liveLoans.length : 0)],
+        ],
+      };
+    }
+
+    if (report === 'solicitudes') {
+      const today = todayISO();
+      const list = applications
+        .filter(a => inRange(a.createdAt.slice(0, 10)))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const approved = list.filter(a => a.status === 'approved');
+      const rejected = list.filter(a => a.status === 'rejected');
+      const pending = list.filter(a => a.status === 'pending');
+      const decided = approved.length + rejected.length;
+      const requested = list.reduce((a, x) => a + x.requestedAmount, 0);
+      const granted = approved.reduce((a, x) => a + (x.approvedAmount ?? x.requestedAmount), 0);
+      const waitDays = (x: { createdAt: string; updatedAt: string; status: string }) => {
+        const end = x.status === 'pending' ? today : x.updatedAt.slice(0, 10);
+        return Math.max(0, daysBetween(x.createdAt.slice(0, 10), end));
+      };
+      const avgWait = decided
+        ? [...approved, ...rejected].reduce((a, x) => a + waitDays(x), 0) / decided
+        : null;
+
+      return {
+        headers: ['Fecha', 'Solicitante', 'Estado', 'Solicitado', 'Aprobado', 'Días de respuesta', 'Nota'],
+        rows: list.map(x => [
+          x.createdAt.slice(0, 10),
+          x.applicantName,
+          CREDIT_APPLICATION_STATUS_LABELS[x.status],
+          m(x.requestedAmount),
+          x.status === 'approved' ? m(x.approvedAmount ?? x.requestedAmount) : '—',
+          waitDays(x),
+          x.reviewNotes ?? x.purpose ?? '—',
+        ]),
+        totals: [
+          ['Aprobadas', num(approved.length)],
+          ['Rechazadas', num(rejected.length)],
+          ['Pendientes', num(pending.length)],
+          ['Tasa de aprobación', pct(decided ? (approved.length / decided) * 100 : null)],
+          ['Total solicitado', money(requested)],
+          ['Total aprobado', money(granted)],
+          ['Demanda no atendida', money(requested - granted)],
+          ['Respuesta promedio', avgWait === null ? '—' : `${avgWait.toFixed(1)} día(s)`],
+        ],
       };
     }
 
@@ -184,7 +326,7 @@ export const ReportsPage: React.FC = () => {
       ],
       totals: [] as (string | number)[][],
     };
-  }, [report, from, to, payments, loans, installments, clients, profiles, paymentMethods]);
+  }, [report, from, to, payments, loans, installments, clients, profiles, applications, paymentMethods]);
 
   const active = REPORTS.find(r => r.id === report)!;
 
@@ -195,7 +337,11 @@ export const ReportsPage: React.FC = () => {
         subtitle="Cifras del negocio listas para contabilidad, con exportación a Excel"
         actions={
           <Btn
-            onClick={() => downloadCsv(`dineroya_${report}_${from}_${to}.csv`, headers, rows)}
+            onClick={() => downloadCsv(
+              `dineroya_${report}_${from}_${to}.csv`,
+              headers,
+              rows.map(r => r.map(c => (typeof c === 'object' ? c.money : c))),
+            )}
             className="flex items-center gap-2"
           >
             <Download className="w-4 h-4" /> Exportar CSV
@@ -240,8 +386,11 @@ export const ReportsPage: React.FC = () => {
             {rows.map((row, idx) => (
               <tr key={idx} className="border-t border-slate-100 text-sm font-bold text-slate-700">
                 {row.map((cell, i) => (
-                  <td key={i} className={`px-4 py-2.5 ${typeof cell === 'number' ? 'text-right whitespace-nowrap' : ''}`}>
-                    {typeof cell === 'number' ? money(cell) : cell}
+                  <td
+                    key={i}
+                    className={`px-4 py-2.5 ${typeof cell === 'string' ? '' : 'text-right whitespace-nowrap tabular-nums'}`}
+                  >
+                    {typeof cell === 'object' ? money(cell.money) : typeof cell === 'number' ? num(cell) : cell}
                   </td>
                 ))}
               </tr>

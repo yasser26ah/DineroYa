@@ -8,7 +8,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import {
-  Btn, Card, EmptyState, Field, MetricCard, Modal, PageHeader, StatusBadge,
+  Btn, Card, EmptyState, Field, MetricCard, Modal, MoneyInput, PageHeader, StatusBadge,
   inputCls, installmentStatusStyle, loanStatusStyle,
 } from '../components/ui';
 import { fmtDate, fmtMoney, todayISO } from '../lib/format';
@@ -32,6 +32,7 @@ export const ClientPortalPage: React.FC = () => {
   } = useData();
   const [printDoc, setPrintDoc] = useState<'statement' | { receipt: Payment } | null>(null);
   const [showRequest, setShowRequest] = useState(false);
+  const [requestAmount, setRequestAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -89,7 +90,7 @@ export const ClientPortalPage: React.FC = () => {
   const submitRequest = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const amount = Number(fd.get('amount'));
+    const amount = Number(requestAmount);
     if (!amount || amount <= 0) { setError('Ingresa un monto válido.'); return; }
     setBusy(true);
     setError(null);
@@ -106,6 +107,7 @@ export const ClientPortalPage: React.FC = () => {
         address: me?.address,
       });
       setShowRequest(false);
+      setRequestAmount('');
       setSuccess('Tu solicitud fue enviada. La revisaremos y te contactaremos con la respuesta.');
     } catch (err: any) {
       setError(err?.message ?? 'No se pudo enviar la solicitud.');
@@ -121,7 +123,7 @@ export const ClientPortalPage: React.FC = () => {
         subtitle="Consulta tus préstamos, tus cuotas y solicita un nuevo crédito."
         actions={
           <Btn
-            onClick={() => { setShowRequest(true); setSuccess(null); setError(null); }}
+            onClick={() => { setShowRequest(true); setRequestAmount(''); setSuccess(null); setError(null); }}
             disabled={limitReached}
             className="flex items-center gap-2"
             title={limitReached ? 'Ya enviaste 3 solicitudes hoy' : undefined}
@@ -339,7 +341,7 @@ export const ClientPortalPage: React.FC = () => {
         <Modal title="Solicitar crédito" subtitle="CUÉNTANOS CUÁNTO NECESITAS" onClose={() => setShowRequest(false)}>
           <form onSubmit={submitRequest} className="flex flex-col gap-5">
             <Field label="Monto solicitado">
-              <input name="amount" type="number" min="1" step="0.01" required className={inputCls} placeholder="Ej: 500000" />
+              <MoneyInput value={requestAmount} onChange={setRequestAmount} required placeholder="Ej: 500.000" />
             </Field>
             <Field label="Destino del crédito">
               <input name="purpose" className={inputCls} placeholder="Ej: capital de trabajo, compra de inventario..." />

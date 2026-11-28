@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import {
-  Btn, Card, EmptyState, Field, Modal, PageHeader, SearchBar, StatusBadge, inputCls,
+  Btn, Card, EmptyState, Field, Modal, MoneyInput, PageHeader, SearchBar, StatusBadge, inputCls,
 } from '../components/ui';
 import { CreateLoanModal } from '../components/modals';
 import { fmtDate, fmtDateTime, fmtMoney, todayISO } from '../lib/format';
@@ -252,15 +252,7 @@ export const ApplicationsPage: React.FC = () => {
             </div>
             {decision === 'approved' && (
               <Field label={`Monto para el nuevo préstamo (${cur})`}>
-                <input
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  required
-                  value={approvedAmount}
-                  onChange={e => setApprovedAmount(e.target.value)}
-                  className={inputCls}
-                />
+                <MoneyInput value={approvedAmount} onChange={setApprovedAmount} required />
                 <p className="text-[11px] text-slate-400 font-bold mt-2 leading-relaxed">
                   Solicitó {fmtMoney(selected.requestedAmount, cur)}. Puedes aprobar un monto distinto: se guarda en la
                   solicitud y se usa al crear el préstamo.

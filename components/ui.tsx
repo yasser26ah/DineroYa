@@ -2,7 +2,7 @@
 // DineroYa — Componentes de UI reutilizables
 // ============================================================================
 import React from 'react';
-import { Search, X } from 'lucide-react';
+import { ChevronRight, Search, X } from 'lucide-react';
 import { InstallmentStatus, LoanStatus } from '../types';
 import { formatMoneyInput, parseMoneyInput } from '../lib/format';
 
@@ -12,12 +12,33 @@ export const Card: React.FC<{ className?: string; children: React.ReactNode } & 
 
 export const MetricCard: React.FC<{
   label: string; value: React.ReactNode; subValue?: React.ReactNode; icon: React.ElementType; alert?: boolean;
-}> = ({ label, value, subValue, icon: Icon, alert }) => (
-  <Card className="p-6 group">
+  /** Si se indica, la tarjeta se vuelve un acceso a la pantalla de origen del dato. */
+  onClick?: () => void;
+}> = ({ label, value, subValue, icon: Icon, alert, onClick }) => (
+  <Card
+    className={`p-6 group ${onClick
+      ? 'cursor-pointer transition hover:border-indigo-200 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500'
+      : ''}`}
+    onClick={onClick}
+    role={onClick ? 'button' : undefined}
+    tabIndex={onClick ? 0 : undefined}
+    aria-label={onClick ? `${label}: ver detalle` : undefined}
+    onKeyDown={onClick
+      ? event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onClick();
+        }
+      }
+      : undefined}
+  >
     <div className="flex justify-between items-start mb-4">
       <div className={`p-3 rounded-2xl transition-colors ${alert ? 'bg-rose-50' : 'bg-slate-50 group-hover:bg-indigo-50'}`}>
         <Icon className={`w-6 h-6 ${alert ? 'text-rose-500' : 'text-slate-400 group-hover:text-indigo-600'}`} />
       </div>
+      {onClick && (
+        <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-500 transition-colors" aria-hidden="true" />
+      )}
     </div>
     <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">{label}</p>
     <h3 className="text-2xl font-black text-slate-900">{value}</h3>

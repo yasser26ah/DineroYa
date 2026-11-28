@@ -250,7 +250,7 @@ const AppBody: React.FC<{ target: NavTarget; onNavigate: (target: NavTarget) => 
             onSectionChange={section => onNavigate({ ...target, settings: section })}
           />
         );
-      default: return <DashboardPage onGoCollect={() => onNavigate({ ...target, tab: 'collections', collections: 'today' })} />;
+      default: return <DashboardPage onGo={next => onNavigate({ ...target, ...next })} />;
     }
   })();
 

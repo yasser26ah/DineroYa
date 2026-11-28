@@ -269,7 +269,7 @@ export const Layout: React.FC<{
   const navigate = (target: NavTarget) => onNavigate(target);
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC]">
+    <div className="h-screen overflow-hidden flex bg-[#F8FAFC]">
       {/* Sidebar / drawer */}
       <aside
         ref={asideRef}
@@ -298,7 +298,7 @@ export const Layout: React.FC<{
           </button>
         </div>
 
-        <nav className="flex flex-col gap-6 overflow-y-auto -mx-2 px-2 pb-4">
+        <nav className="flex flex-col gap-6 overflow-y-auto min-h-0 -mx-2 px-2 pb-4">
           {([
             { label: 'Operación', ids: OPERACION },
             { label: 'Administración', ids: ADMINISTRACION },

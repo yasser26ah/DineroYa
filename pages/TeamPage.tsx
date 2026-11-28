@@ -54,6 +54,30 @@ export const TeamPage: React.FC = () => {
 
   const roleIdOf = (p: { roleId?: string; role: UserRole }) => p.roleId ?? p.role;
 
+  // Usuarios agrupados por rol: primero los roles del sistema en su orden natural
+  // (Administrador → Cliente) y después los roles personalizados.
+  const userGroups = (() => {
+    const order: UserRole[] = ['admin', 'gerente', 'cobrador', 'cliente'];
+    const map = new Map<string, { key: string; label: string; hint: string; users: typeof profiles; rank: number }>();
+    profiles.forEach(p => {
+      const key = roleIdOf(p);
+      const role = roles.find(r => r.id === key);
+      const systemIndex = order.indexOf(p.role);
+      const entry = map.get(key) ?? {
+        key,
+        label: role?.name ?? ROLE_LABELS[p.role],
+        hint: role
+          ? `${role.screens.length} pantallas · ${Object.entries(role.perms).filter(([, v]) => v).length} permisos`
+          : ROLE_HELP[p.role],
+        users: [],
+        rank: role && !role.isSystem ? 50 : (systemIndex < 0 ? 40 : systemIndex),
+      };
+      entry.users.push(p);
+      map.set(key, entry);
+    });
+    return [...map.values()].sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label));
+  })();
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -141,8 +165,20 @@ export const TeamPage: React.FC = () => {
         {profiles.length === 0 ? (
           <EmptyState icon={Users} title="Sin usuarios" hint="Los usuarios aparecen al registrarse en el sistema." />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {profiles.map(p => {
+          <div className="flex flex-col gap-8">
+            {userGroups.map(group => (
+              <div key={group.key}>
+                <div className="flex items-center gap-3 mb-1">
+                  <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                    <Users className="w-4 h-4" /> {group.label}
+                  </h3>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500">
+                    {group.users.length} usuario(s)
+                  </span>
+                </div>
+                <p className="text-[11px] font-bold text-slate-400 mb-3">{group.hint}</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {group.users.map(p => {
               const myRole = roles.find(r => r.id === roleIdOf(p));
               return (
                 <Card key={p.id} className={`p-6 ${!p.active ? 'opacity-60' : ''}`}>
@@ -190,6 +226,9 @@ export const TeamPage: React.FC = () => {
                 </Card>
               );
             })}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </section>

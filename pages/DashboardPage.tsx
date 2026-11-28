@@ -12,6 +12,7 @@ import { useData } from '../context/DataContext';
 import { MetricCard, Card, PageHeader, EmptyState } from '../components/ui';
 import { bucketLabel } from '../lib/engine';
 import { fmtDate, fmtMoney } from '../lib/format';
+import type { NavTarget } from '../lib/nav';
 import { ACTIVITY_RESULT_LABELS } from '../types';
 
 const BUCKET_COLORS: Record<string, string> = {
@@ -21,7 +22,8 @@ const BUCKET_COLORS: Record<string, string> = {
   '90+': '#e11d48',
 };
 
-export const DashboardPage: React.FC<{ onGoCollect: () => void }> = ({ onGoCollect }) => {
+export const DashboardPage: React.FC<{ onGo: (target: Partial<NavTarget>) => void }> = ({ onGo }) => {
+  const goCollect = () => onGo({ tab: 'collections', collections: 'today' });
   const { stats, settings, loans, payments } = useData();
   const cur = settings.currency;
 
@@ -34,7 +36,7 @@ export const DashboardPage: React.FC<{ onGoCollect: () => void }> = ({ onGoColle
         subtitle="Métricas de rendimiento y salud de la cartera"
         actions={
           <button
-            onClick={onGoCollect}
+            onClick={goCollect}
             className="bg-indigo-600 text-white px-6 py-3 rounded-2xl font-bold hover:bg-indigo-700 transition shadow-lg shadow-indigo-600/20 flex items-center gap-2"
           >
             <HandCoins className="w-5 h-5" /> Ir a Cobranza
@@ -43,20 +45,33 @@ export const DashboardPage: React.FC<{ onGoCollect: () => void }> = ({ onGoColle
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <MetricCard label="Colocación Total" value={fmtMoney(stats.totalPrincipal, cur)} icon={Wallet} />
+        <MetricCard
+          label="Colocación Total"
+          value={fmtMoney(stats.totalPrincipal, cur)}
+          icon={Wallet}
+          onClick={() => onGo({ tab: 'loans' })}
+        />
         <MetricCard
           label="Cobrado Real"
           value={fmtMoney(stats.totalCollected, cur)}
           subValue={`${stats.recoveryRate}% de lo esperado`}
           icon={CheckCircle2}
+          onClick={() => onGo({ tab: 'payments' })}
         />
-        <MetricCard label="Saldo en Calle" value={fmtMoney(stats.outstanding, cur)} icon={AlertTriangle} alert={stats.outstanding > 0} />
+        <MetricCard
+          label="Saldo en Calle"
+          value={fmtMoney(stats.outstanding, cur)}
+          icon={AlertTriangle}
+          alert={stats.outstanding > 0}
+          onClick={() => onGo({ tab: 'loans' })}
+        />
         <MetricCard
           label="Préstamos Vivos"
           value={stats.activeLoansCount}
           subValue={`${stats.overdueLoansCount} con mora`}
           icon={Activity}
           alert={stats.overdueLoansCount > 0}
+          onClick={goCollect}
         />
       </div>
 
@@ -64,6 +79,13 @@ export const DashboardPage: React.FC<{ onGoCollect: () => void }> = ({ onGoColle
         <Card className="lg:col-span-2 p-6 lg:p-8">
           <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-indigo-500" /> Evolución de Recaudación
+            <button
+              type="button"
+              onClick={() => onGo({ tab: 'payments' })}
+              className="ml-auto text-[10px] font-black uppercase tracking-widest text-indigo-600 hover:underline"
+            >
+              Ver recaudos
+            </button>
           </h3>
           <div className="h-72">
             {stats.portfolioByDay.length > 0 ? (
@@ -95,6 +117,13 @@ export const DashboardPage: React.FC<{ onGoCollect: () => void }> = ({ onGoColle
         <Card className="p-6 lg:p-8">
           <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2">
             <AlertTriangle className="w-5 h-5 text-rose-500" /> Antigüedad de Mora
+            <button
+              type="button"
+              onClick={goCollect}
+              className="ml-auto text-[10px] font-black uppercase tracking-widest text-indigo-600 hover:underline"
+            >
+              Ver cobranza
+            </button>
           </h3>
           <div className="h-72">
             {stats.agingByBucket.some(b => b.casos > 0) ? (
@@ -126,6 +155,13 @@ export const DashboardPage: React.FC<{ onGoCollect: () => void }> = ({ onGoColle
         <Card className="p-6 lg:p-8">
           <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2">
             <CalendarClock className="w-5 h-5 text-indigo-500" /> Cobros de Hoy y Vencidos
+            <button
+              type="button"
+              onClick={goCollect}
+              className="ml-auto text-[10px] font-black uppercase tracking-widest text-indigo-600 hover:underline"
+            >
+              Ver todo
+            </button>
           </h3>
           <div className="space-y-3 max-h-80 overflow-y-auto">
             {stats.dueToday.slice(0, 8).map(r => (
@@ -146,6 +182,13 @@ export const DashboardPage: React.FC<{ onGoCollect: () => void }> = ({ onGoColle
         <Card className="p-6 lg:p-8">
           <h3 className="text-lg font-black text-slate-900 mb-6 flex items-center gap-2">
             <AlertTriangle className="w-5 h-5 text-amber-500" /> Compromisos Incumplidos
+            <button
+              type="button"
+              onClick={() => onGo({ tab: 'collections', collections: 'promises' })}
+              className="ml-auto text-[10px] font-black uppercase tracking-widest text-indigo-600 hover:underline"
+            >
+              Ver todo
+            </button>
           </h3>
           <div className="space-y-3 max-h-80 overflow-y-auto">
             {stats.brokenPromises.slice(0, 8).map(r => (

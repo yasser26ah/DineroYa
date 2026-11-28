@@ -9,7 +9,7 @@ import {
 } from '../types';
 import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
-import { fmtDate, fmtMoney, todayISO, waLink } from '../lib/format';
+import { fmtDate, fmtMoney, formatMoneyInput, todayISO, waLink } from '../lib/format';
 import { generateSchedule, restructureSchedule, riskSuggestedRate, splitInstallmentsForRestructure, ScheduleRow } from '../lib/engine';
 
 import { Btn, Field, inputCls, Modal, MoneyInput } from './ui';
@@ -433,10 +433,12 @@ export const PaymentModal: React.FC<{
         <Field label={`Monto recibido (${settings.currency})`}>
           <div className="relative">
             <Banknote className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-            <input
-              type="number" min="0.01" step="0.01" required autoFocus
-              value={amount} onChange={e => setAmount(e.target.value)}
-              placeholder={next ? String(next.amountDue - next.amountPaid) : String(outstanding)}
+            <MoneyInput
+              value={amount}
+              onChange={setAmount}
+              required
+              autoFocus
+              placeholder={formatMoneyInput(String(next ? next.amountDue - next.amountPaid : outstanding))}
               className={`${inputCls} pl-12 text-xl`}
             />
           </div>
